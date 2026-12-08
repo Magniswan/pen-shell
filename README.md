@@ -1,9 +1,6 @@
 # 词典笔移动桌面原型
 
-工作区位于 `D:\CodexWork\pen-mobile`。`denial/` 固定在官方 v0.6.9，
-`rk3562-gpu-flutter/` 来自本地保存的 Flutter AMR 开发树。后者基于
-`06baa75`，保留源工作区未提交的 AMR 内容。它和历史 0.2.2 设备包的源码版本不同。
-本原型在独立的 `pen-shell/` 仓库中。
+Pen Shell 是独立的 Flutter/Wayland 桌面原型，包含主屏、便签、词条和悬浮拼音键盘。Denial 桌面的 Falcon 安装器由另一个项目维护。[Denial 词典笔移植](https://github.com/Magniswan/denial-port) · [设备进度](https://github.com/Magniswan/denial-port/blob/main/DEVICE_STATUS.md)
 
 ## 原型包含的功能
 
@@ -25,10 +22,9 @@ ARM64 应用原型使用现有 3.27.1 ARM64 Flutter Release 引擎，并且改�
 
 ## 在 WSL 构建和验证
 
-以下脚本默认使用 D 盘已有的 Flutter 工具环境，运行前需从对应发布地址准备同版本的
-Sony eLinux ARM64 与 x64 引擎，并在 `downloads/` 放置 Noto CJK 字体和许可证、
+从仓库根目录运行以下命令。`PEN_FLUTTER_WORKSPACE` 指向包含 `sdk/flutter/`、`source/flutter-embedded-linux/`、`artifacts/` 和 `tools/` 的工具链根目录。准备同版本的 Sony eLinux ARM64 与 x64 引擎，并在同级 `../downloads/` 放置 Noto CJK 字体和许可证、
 `elinux-x64-release.zip` 以及两个 Denial 官方 ARM64 Debian 包。
-`rime-pinyin-simp/` 固定在 `0c6861ef7420ee780270ca6d993d18d4101049d0`。
+`../rime-pinyin-simp/` 固定在 `0c6861ef7420ee780270ca6d993d18d4101049d0`。
 Sony Wayland 示例检出为 `61b90d507d68b1db2ec891bf06537def68fc3ab8`。
 
 ```sh
@@ -50,3 +46,11 @@ Denial 使用 GPL-3.0-or-later。Flutter、Sony embedder、简化字拼音词库
 保留各自许可证，构建会把许可证复制到 `dist/licenses/`。
 `pinyin.tsv` 由 `rime-pinyin-simp` Apache-2.0 词库生成，保留其署名与历史。
 原型包的设备运行依赖包括 Wayland、EGL 和 xkbcommon 系统库。
+
+| 使用的材料 | 原作者、基线与许可 |
+| --- | --- |
+| Flutter / Linux embedder | Flutter 3.27.1、引擎 `cb4b5fff73`、Sony 示例 `61b90d5`，BSD-3-Clause。构建从 Sony 示例编译 Wayland runner。[Flutter](https://github.com/flutter/flutter/tree/3.27.1) · [Sony flutter-embedded-linux](https://github.com/sony/flutter-embedded-linux/tree/61b90d507d68b1db2ec891bf06537def68fc3ab8) |
+| 离线拼音和 CJK 字体 | Gong Chen 与 Rime 社区保留 Android Pinyin IME 的数据来源，Apache-2.0。Noto CJK 使用 SIL OFL 1.1。[Rime 词典](https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d4101049d0) · [Noto CJK](https://github.com/notofonts/noto-cjk) |
+| 兼容性对照与 Falcon 试验 | Denial 由 Doctor Logix 与贡献者开发。试验脚本复用 RK3562 项目中的 Falcon 启动器，后者保留 ls-jl 的 MIT 声明。[Denial v0.6.9](https://github.com/denialwm/denial/tree/v0.6.9) · [RK3562 GPU/Flutter](https://github.com/Magniswan/rk3562-gpu-flutter) · [WPE4YDPv2](https://github.com/ls-jl/WPE4YDPv2) |
+
+本项目原创代码与文档采用 GPL-3.0-or-later。依赖与素材沿用各自许可。[许可证全文](LICENSE) · [贡献指南](CONTRIBUTING.md)

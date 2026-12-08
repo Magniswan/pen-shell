@@ -48,7 +48,9 @@ wrapper=$engine/cpp_client_wrapper
   -Wl,--allow-shlib-undefined '-Wl,-rpath,$ORIGIN/../lib' \
   -lflutter_elinux_wayland -lflutter_engine -pthread -o build/pen-wayland
 
-for app in home notes dictionary; do
+if [ "$#" -eq 0 ]; then set -- home notes dictionary; fi
+for app do
+  case "$app" in home|notes|dictionary) ;; *) exit 2 ;; esac
   bundle=$root/dist/$app
   assets=$bundle/data/flutter_assets
   mkdir -p "$bundle/bin" "$bundle/lib" "$assets/assets" "$assets/fonts"

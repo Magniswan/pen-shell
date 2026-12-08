@@ -31,6 +31,14 @@ class Session:
     def activate(self, app):
         process = self.apps.get(app)
         if process is None or process.poll() is not None:
+            minimum = int(os.environ.get("PEN_MIN_AVAILABLE_KIB", "0"))
+            if minimum:
+                available = next(
+                    int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+                    if line.startswith("MemAvailable:")
+                )
+                if available < minimum:
+                    raise RuntimeError(f"insufficient memory to open {app}: {available} KiB available")
             bundle = self.bundles / app
             libraries = [str(bundle / "lib")]
             if os.environ.get("LD_LIBRARY_PATH"):

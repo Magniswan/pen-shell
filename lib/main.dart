@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'pinyin.dart';
 
 const app = String.fromEnvironment('PEN_APP', defaultValue: 'home');
+const standalone = bool.fromEnvironment('PEN_STANDALONE');
 const paper = Color(0xfff1f6fb);
 const ink = Color(0xff132b43);
 const accent = Color(0xff166964);
@@ -16,7 +17,7 @@ const titles = {'notes': '便签', 'dictionary': '词条'};
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final lexicon = app == 'home'
+  final lexicon = app == 'home' && !standalone
       ? null
       : PinyinLexicon(await rootBundle.loadString('assets/pinyin.tsv'));
   if (Platform.environment['PEN_SELF_TEST'] == '1' && lexicon != null) {
@@ -186,7 +187,15 @@ class PenScreen extends StatefulWidget {
 }
 
 class _PenScreenState extends State<PenScreen> {
-  late final input = widget.lexicon == null ? null : InputState(widget.lexicon!);
+  final notesPath = Platform.environment['PEN_NOTES_FILE'];
+  Timer? noteSave;
+  InputState? notesEditor;
+  bool get managedNotes => app == 'notes' && notesPath != null;
+  String route = app;
+  final editors = <String, InputState>{};
+  InputState? get input => widget.lexicon == null || route == 'home'
+      ? null
+      : editors.putIfAbsent(route, () => InputState(widget.lexicon!));
   bool typing = false;
   bool docked = false;
   Offset? keyboardPosition;
@@ -197,7 +206,57 @@ class _PenScreenState extends State<PenScreen> {
   bool showRecent = false;
   String? commandError;
 
+  @override
+  void initState() {
+    super.initState();
+    if (!managedNotes) return;
+    notesEditor = input;
+    final file = File(notesPath!);
+    try {
+      if (file.existsSync()) notesEditor!.controller.text = file.readAsStringSync();
+    } on FileSystemException {
+      commandError = '读取便签失败';
+    }
+    notesEditor!.controller.addListener(scheduleNoteSave);
+  }
+
+  void scheduleNoteSave() {
+    noteSave?.cancel();
+    noteSave = Timer(const Duration(milliseconds: 350), saveNote);
+  }
+
+  void saveNote() {
+    if (notesEditor == null) return;
+    final file = File(notesPath!);
+    try {
+      final pending = notesEditor!.controller.value.composing;
+      var text = notesEditor!.controller.text;
+      if (pending.isValid) text = text.replaceRange(pending.start, pending.end, '');
+      final temporary = File('${file.path}.$pid.tmp');
+      temporary.writeAsStringSync(text, flush: true);
+      temporary.renameSync(file.path);
+    } on FileSystemException {
+      if (mounted && commandError != '保存便签失败') {
+        setState(() => commandError = '保存便签失败');
+      }
+    }
+  }
+
   Future<void> navigate(String target) async {
+    if (standalone) {
+      setState(() {
+        showRecent = target == 'recent';
+        if (target == 'home' || titles.containsKey(target)) {
+          if (input?.pending.isNotEmpty ?? false) input!.commit(input!.pending);
+          route = target;
+          typing = false;
+        }
+        if (titles.containsKey(target)) {
+          recent = [target, ...recent.where((id) => id != target)];
+        }
+      });
+      return;
+    }
     try {
       final apps = await shell(target);
       if (!mounted) return;
@@ -218,14 +277,18 @@ class _PenScreenState extends State<PenScreen> {
         typing = false;
         showRecent = false;
       });
-    } else if (app != 'home') {
+    } else if (!managedNotes && route != 'home') {
       navigate('home');
     }
   }
 
   @override
   void dispose() {
-    input?.dispose();
+    noteSave?.cancel();
+    notesEditor?.controller.removeListener(scheduleNoteSave);
+    for (final editor in editors.values) {
+      editor.dispose();
+    }
     super.dispose();
   }
 
@@ -263,13 +326,13 @@ class _PenScreenState extends State<PenScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 3),
                 child: Row(children: [
-                  Text(app == 'home' ? '主屏' : titles[app]!,
+                  Text(route == 'home' ? '主屏' : titles[route]!,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
                   if (commandError != null)
                     Padding(padding: const EdgeInsets.only(left: 14), child: Text(commandError!)),
                 ]),
               ),
-              if (app == 'home')
+              if (route == 'home')
                 Expanded(child: centerApps())
               else
                 Expanded(child: editor()),
@@ -293,7 +356,14 @@ class _PenScreenState extends State<PenScreen> {
             child: ColoredBox(
               color: const Color(0xffdae6ef),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (app != 'home') navButton('返回', back),
+                if (route != 'home') navButton('返回', back),
+                if (managedNotes)
+                  navButton('保存并关闭', () {
+                    if (input!.pending.isNotEmpty) input!.commit(input!.pending);
+                    saveNote();
+                    if (commandError != '保存便签失败') exit(0);
+                  }),
+                if (!managedNotes) ...[
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragStart: (details) {
@@ -310,6 +380,7 @@ class _PenScreenState extends State<PenScreen> {
                   child: navButton('主屏', () => navigate('home')),
                 ),
                 navButton('最近任务', () => navigate('recent')),
+                ],
               ]),
             ),
           ),
@@ -367,6 +438,7 @@ class _PenScreenState extends State<PenScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
+        key: ValueKey(route),
         controller: input!.controller,
         readOnly: true,
         showCursor: true,
@@ -376,10 +448,10 @@ class _PenScreenState extends State<PenScreen> {
           filled: true,
           fillColor: Colors.white,
           border: const OutlineInputBorder(),
-          hintText: app == 'notes' ? '点这里写便签' : '点这里输入词语',
+          hintText: route == 'notes' ? '点这里写便签' : '点这里输入词语',
         ),
       ),
-      if (app == 'dictionary')
+      if (route == 'dictionary')
         ListenableBuilder(
           listenable: input!.controller,
           builder: (context, _) {
